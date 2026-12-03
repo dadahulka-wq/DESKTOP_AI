@@ -48,6 +48,7 @@ PETS = {
 }
 PERMS = {
     "launch_apps": "Spouštění aplikací",
+    "inspect_apps": "Přehled nainstalovaných aplikací",
     "close_apps": "Zavírání aplikací",
     "read_user_files": "Čtení osobních souborů",
     "organize_desktop": "Organizace plochy",
@@ -530,10 +531,15 @@ class MainWindow(QMainWindow):
                 ]
                 self.drives_label.setText("Disky: " + (" | ".join(details) if details else "nedostupné"))
             if hasattr(self, "apps_label"):
-                apps = installed_apps()
-                self.apps_label.setText(
-                    f"Nalezeno aplikací: {len(apps)}\\n" + ", ".join(app.name for app in apps[:80])
-                )
+                if self.settings.permissions.get("inspect_apps", "ask") == "auto":
+                    apps = installed_apps()
+                    self.apps_label.setText(
+                        f"Nalezeno aplikací: {len(apps)}\\n" + ", ".join(app.name for app in apps[:80])
+                    )
+                else:
+                    self.apps_label.setText(
+                        "Přehled aplikací povol v Oprávněních nastavením na Automaticky."
+                    )
         except Exception:
             LOG.exception("System metrics unavailable")
 
