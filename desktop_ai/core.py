@@ -24,6 +24,7 @@ class Settings:
     ollama_model: str = "qwen2.5:3b"
     permissions: dict[str, Mode] = field(default_factory=lambda: {
         "launch_apps": "ask",
+        "close_apps": "ask",
         "read_user_files": "ask",
         "organize_desktop": "ask",
         "delete_files": "off",
