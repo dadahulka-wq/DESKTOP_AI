@@ -21,7 +21,7 @@ class Settings:
     pet: str = "meerkat"
     pet_visible: bool = True
     ollama_url: str = "http://127.0.0.1:11434"
-    ollama_model: str = "qwen2.5:3b"
+    ollama_model: str = "qwen3.5:4b"
     permissions: dict[str, Mode] = field(default_factory=lambda: {
         "launch_apps": "ask",
         "inspect_apps": "ask",
@@ -46,6 +46,9 @@ class Settings:
             for key in ("pet", "ollama_url", "ollama_model"):
                 if isinstance(raw.get(key), str):
                     setattr(result, key, raw[key])
+            # Migrate the original lightweight default to the stronger model.
+            if result.ollama_model == "qwen2.5:3b":
+                result.ollama_model = "qwen3.5:4b"
             if isinstance(raw.get("pet_visible"), bool):
                 result.pet_visible = raw["pet_visible"]
             supplied = raw.get("permissions", {})
