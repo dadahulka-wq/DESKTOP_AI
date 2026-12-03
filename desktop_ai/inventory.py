@@ -111,3 +111,18 @@ def find_user_files(query: str, limit: int = 100) -> list[Path]:
                     if len(matches) >= limit:
                         return matches
     return matches
+
+
+def match_start_menu_app(query: str) -> InstalledApp | None:
+    """Return one unambiguous Start Menu shortcut match; never runs shell text."""
+    needle = query.casefold().strip()
+    if not needle:
+        return None
+    candidates = [
+        app for app in installed_apps()
+        if app.source == "start_menu" and needle in app.name.casefold() and app.target
+    ]
+    if len(candidates) == 1:
+        return candidates[0]
+    exact = [app for app in candidates if app.name.casefold() == needle]
+    return exact[0] if len(exact) == 1 else None
