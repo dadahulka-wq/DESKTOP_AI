@@ -79,14 +79,15 @@ class Worker(QThread):
     ok = Signal(str)
     fail = Signal(str)
 
-    def __init__(self, client: OllamaClient, prompt: str):
+    def __init__(self, client: OllamaClient, prompt: str, context: str = ""):
         super().__init__()
         self.client = client
         self.prompt = prompt
+        self.context = context
 
     def run(self) -> None:
         try:
-            self.ok.emit(self.client.chat(self.prompt))
+            self.ok.emit(self.client.chat(self.prompt, self.context))
         except LocalAIError as exc:
             self.fail.emit(str(exc))
         except Exception as exc:
@@ -583,9 +584,29 @@ class MainWindow(QMainWindow):
             return
 
         self.send_btn.setEnabled(False)
+        context_lines = []
+        try:
+            pc = snapshot()
+            context_lines.append(
+                f"CPU: {pc.cpu:.0f} %. RAM: {pc.ram_used:.1f}/{pc.ram_total:.1f} GB."
+            )
+            for drive in disk_inventory():
+                context_lines.append(
+                    f"Disk {drive['drive']}: used {drive['used_gb']:.1f} GB, "
+                    f"free {drive['free_gb']:.1f} GB, total {drive['total_gb']:.1f} GB."
+                )
+            if self.settings.permissions.get("inspect_apps", "ask") == "auto":
+                app_names = [app.name for app in installed_apps()]
+                context_lines.append(
+                    "Installed app names from Start Menu/Windows uninstall registry: "
+                    + ", ".join(app_names[:500])
+                )
+        except Exception:
+            LOG.exception("Could not build local PC context")
         self.worker = Worker(
             OllamaClient(self.settings.ollama_url, self.settings.ollama_model),
             prompt,
+            "\\n".join(context_lines),
         )
         self.worker.ok.connect(lambda answer: self.output.append(f"<b>Asistent:</b> {answer}"))
         self.worker.fail.connect(self.chat_error)
