@@ -1,7 +1,6 @@
 from pathlib import Path
 
 from desktop_ai.desktop_organizer import (
-    DesktopMove,
     organize_desktop,
     plan_desktop_organization,
     undo_last_organization,
