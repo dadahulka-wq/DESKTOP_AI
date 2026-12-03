@@ -600,22 +600,27 @@ class MainWindow(QMainWindow):
                 if not plan:
                     self.output.append("<b>DESKTOP AI:</b> Na ploše nejsou soubory, které by bylo potřeba roztřídit. Složky a zástupci aplikací zůstávají na místě.")
                     return
-                preview = "\\n".join(f"• {item.source.name} → {item.destination.parent.name}/" for item in plan[:25])
-                extra = f"\\n… a dalších {len(plan) - 25} položek." if len(plan) > 25 else ""
+                preview = "
+".join(f"• {item.source.name} → {item.destination.parent.name}/" for item in plan[:25])
+                extra = f"
+… a dalších {len(plan) - 25} položek." if len(plan) > 25 else ""
                 message = (
-                    f"Navrhuji roztřídit {len(plan)} souborů do tematických složek.\\n\\n"
-                    f"{preview}{extra}\\n\\n"
+                    f"Navrhuji roztřídit {len(plan)} souborů do tematických složek.
+
+"
+                    f"{preview}{extra}
+
+"
                     "Stávající složky a zástupci (.lnk/.url) se nepřesouvají. Nic se nemaže ani nepřepisuje."
                 )
-                if ask or True:
-                    answer = QMessageBox.question(
-                        self, "Náhled organizace plochy", message,
-                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                        QMessageBox.StandardButton.No,
-                    )
-                    if answer != QMessageBox.StandardButton.Yes:
-                        self.output.append("<b>DESKTOP AI:</b> Organizaci plochy jsem neprovedl.")
-                        return
+                answer = QMessageBox.question(
+                    self, "Náhled organizace plochy", message,
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if answer != QMessageBox.StandardButton.Yes:
+                    self.output.append("<b>DESKTOP AI:</b> Organizaci plochy jsem neprovedl.")
+                    return
                 moved = organize_desktop(plan)
                 self.output.append(f"<b>DESKTOP AI:</b> Hotovo. Přesunul jsem {moved} souborů do přehledných složek. Nic nebylo smazáno.")
             except (OSError, ValueError) as exc:
