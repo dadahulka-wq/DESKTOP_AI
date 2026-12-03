@@ -1,3 +1,4 @@
+import json
 from desktop_ai.core import PermissionManager, Settings
 
 
@@ -29,3 +30,14 @@ def test_settings_round_trip(monkeypatch, tmp_path):
 def test_unknown_permissions_default_to_disabled():
     policy = PermissionManager({"launch_apps": "ask"})
     assert policy.decide("unknown_capability") == (False, False)
+
+
+def test_settings_migrates_original_qwen_default(monkeypatch, tmp_path):
+    monkeypatch.setattr("desktop_ai.core.data_dir", lambda: tmp_path)
+    (tmp_path / "settings.json").write_text(
+        json.dumps({"ollama_model": "qwen2.5:3b"}), encoding="utf-8"
+    )
+
+    loaded = Settings.load()
+
+    assert loaded.ollama_model == "qwen3.5:4b"
