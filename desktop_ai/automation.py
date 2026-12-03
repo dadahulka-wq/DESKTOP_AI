@@ -103,7 +103,7 @@ def open_chrome_youtube_search(query: str, newest: bool = False) -> None:
         raise ValueError("Vyhledávací dotaz nesmí být prázdný.")
     url = f"https://www.youtube.com/results?search_query={quote_plus(query.strip())}"
     if newest:
-        url += "&sp=CAI%253D"
+        url += "&sp=CAI%3D"
     subprocess.Popen([str(executable), url], shell=False)
 
 
