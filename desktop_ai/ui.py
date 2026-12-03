@@ -485,7 +485,7 @@ class MainWindow(QMainWindow):
         if calc_match and any(term in normalized for term in ("kalkula", "calc")):
             expression = calc_match.group(1).strip().rstrip(" .")
             try:
-                result = calculate_expression(expression)
+                calculate_expression(expression)
                 allowed, ask = self.policy.decide("launch_apps")
                 if not allowed:
                     self.output.append("<b>DESKTOP AI:</b> Spouštění aplikací je zakázané.")
