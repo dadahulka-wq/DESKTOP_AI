@@ -346,7 +346,8 @@ class MainWindow(QMainWindow):
 
         hint = QLabel(
             "Pro chat nainstaluj Ollama a stáhni model, například qwen2.5:3b. "
-            "Zavření hlavního okna aplikaci pouze skryje do oznamovací oblasti."
+            "Zavření hlavního okna aplikaci pouze skryje do oznamovací oblasti. "
+            "DESKTOP AI otevřeš globální zkratkou Alt + ;."
         )
         hint.setWordWrap(True)
         hint.setStyleSheet("color: #9ca3af;")
