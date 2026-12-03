@@ -30,8 +30,13 @@ from PySide6.QtWidgets import (
 
 from desktop_ai.actions import close_app, detect_app_action, launch_app
 from desktop_ai.ai import LocalAIError, OllamaClient
-from desktop_ai.automation import (\n    calculate_expression,\n    open_calculator_and_type,\n    open_chrome_youtube_search,\n)
-from desktop_ai.core import PermissionManager, Settings\nfrom desktop_ai.desktop_organizer import organize_desktop, plan_desktop_organization
+from desktop_ai.automation import (
+    calculate_expression,
+    open_calculator_and_type,
+    open_chrome_youtube_search,
+)
+from desktop_ai.core import PermissionManager, Settings
+from desktop_ai.desktop_organizer import organize_desktop, plan_desktop_organization
 from desktop_ai.hotkey import GlobalHotkey, HotkeyBridge
 from desktop_ai.inventory import (
     disk_inventory,
@@ -451,7 +456,7 @@ class MainWindow(QMainWindow):
             if not allowed:
                 self.output.append("<b>DESKTOP AI:</b> Spouštění aplikací je zakázané.")
                 return
-            query_match = re.search(r"(?:vyhledej|najdi)\\s+(?:tam\\s+|na\\s+youtube\\s+)?(.+?)(?:\\s+(?:nejnovější|nejnovejsi|poslední|posledni)\\s+video)?$", prompt, re.IGNORECASE)
+            query_match = re.search(r"(?:vyhledej|najdi)\s+(?:tam\s+|na\s+youtube\s+)?(.+?)(?:\s+(?:nejnovější|nejnovejsi|poslední|posledni)\s+video)?$", prompt, re.IGNORECASE)
             query = query_match.group(1).strip() if query_match else ""
             newest = any(word in normalized for word in ("nejnovější", "nejnovejsi", "poslední video", "posledni video"))
             if not query or query.casefold() in {"youtube", "video"}:
@@ -472,7 +477,7 @@ class MainWindow(QMainWindow):
             return
 
         calc_match = re.search(
-            r"(?:zadej|spočítej|spocitej|vypočítej|vypocitej)\\s+([0-9+\\-*/().,: x×÷ ]+)",
+            r"(?:zadej|spočítej|spocitej|vypočítej|vypocitej)\s+([0-9+\-*/().,: x×÷ ]+)",
             normalized,
         )
         if calc_match and any(term in normalized for term in ("kalkula", "calc")):
@@ -598,20 +603,17 @@ class MainWindow(QMainWindow):
             try:
                 plan = plan_desktop_organization()
                 if not plan:
-                    self.output.append("<b>DESKTOP AI:</b> Na ploše nejsou soubory, které by bylo potřeba roztřídit. Složky a zástupci aplikací zůstávají na místě.")
+                    self.output.append("<b>DESKTOP AI:</b> Na ploše nejsou soubory k roztřídění. Složky a zástupci aplikací zůstávají na místě.")
                     return
-                preview = "
-".join(f"• {item.source.name} → {item.destination.parent.name}/" for item in plan[:25])
-                extra = f"
-… a dalších {len(plan) - 25} položek." if len(plan) > 25 else ""
+                preview = "\n".join(
+                    f"• {item.source.name} → {item.destination.parent.name}/"
+                    for item in plan[:25]
+                )
+                extra = f"\n… a dalších {len(plan) - 25} položek." if len(plan) > 25 else ""
                 message = (
-                    f"Navrhuji roztřídit {len(plan)} souborů do tematických složek.
-
-"
-                    f"{preview}{extra}
-
-"
-                    "Stávající složky a zástupci (.lnk/.url) se nepřesouvají. Nic se nemaže ani nepřepisuje."
+                    f"Navrhuji roztřídit {len(plan)} souborů do tematických složek.\n\n"
+                    f"{preview}{extra}\n\n"
+                    "Stávající složky a zástupci (.lnk/.url) zůstávají. Nic se nemaže ani nepřepisuje."
                 )
                 answer = QMessageBox.question(
                     self, "Náhled organizace plochy", message,
@@ -622,7 +624,9 @@ class MainWindow(QMainWindow):
                     self.output.append("<b>DESKTOP AI:</b> Organizaci plochy jsem neprovedl.")
                     return
                 moved = organize_desktop(plan)
-                self.output.append(f"<b>DESKTOP AI:</b> Hotovo. Přesunul jsem {moved} souborů do přehledných složek. Nic nebylo smazáno.")
+                self.output.append(
+                    f"<b>DESKTOP AI:</b> Hotovo. Přesunul jsem {moved} souborů do tematických složek. Nic nebylo smazáno."
+                )
             except (OSError, ValueError) as exc:
                 self.output.append(f"<b>DESKTOP AI:</b> Plochu se nepodařilo uspořádat: {exc}")
             return
