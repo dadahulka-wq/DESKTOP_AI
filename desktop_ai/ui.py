@@ -435,6 +435,77 @@ class MainWindow(QMainWindow):
         self.prompt.clear()
         self.output.append(f"<b>Ty:</b> {prompt}")
 
+        normalized = prompt.casefold()
+        if ("chrome" in normalized or "chrom" in normalized) and "youtube" in normalized and any(
+            term in normalized for term in ("otevři", "otevri", "spusť", "spust", "zapni")
+        ):
+            allowed, ask = self.policy.decide("launch_apps")
+            if not allowed:
+                self.output.append("<b>DESKTOP AI:</b> Spouštění aplikací je zakázané.")
+                return
+            if ask and QMessageBox.question(
+                self, "Potvrdit spuštění", "Otevřít YouTube v Google Chrome?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            ) != QMessageBox.StandardButton.Yes:
+                return
+            try:
+                open_chrome_youtube()
+                self.output.append("<b>DESKTOP AI:</b> Otevřel jsem YouTube v Google Chrome.")
+            except OSError as exc:
+                self.output.append(f"<b>DESKTOP AI:</b> Chrome se nepodařilo spustit: {exc}")
+            return
+
+        calc_match = re.search(
+            r"(?:zadej|spočítej|spocitej|vypočítej|vypocitej)\s+([0-9+\-*/().,: x×÷]+)",
+            normalized,
+        )
+        if calc_match and any(term in normalized for term in ("kalkula", "calc")):
+            expression = calc_match.group(1).strip().rstrip(" .")
+            expression = expression.replace("x", "*").replace(":", "/")
+            try:
+                result = calculate_expression(expression)
+                allowed, ask = self.policy.decide("launch_apps")
+                if not allowed:
+                    self.output.append("<b>DESKTOP AI:</b> Spouštění aplikací je zakázané.")
+                    return
+                if ask and QMessageBox.question(
+                    self, "Potvrdit akci", "Otevřít Kalkulačku a vypočítat zadaný výraz?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                ) != QMessageBox.StandardButton.Yes:
+                    return
+                launch_app(detect_app_action("otevři kalkulačku"))
+                self.output.append(
+                    f"<b>DESKTOP AI:</b> Otevřel jsem Kalkulačku. Výraz {expression} "
+                    f"jsem bezpečně vypočítal: <b>{result:g}</b>. "
+                    "Zatím ho neumím fyzicky vepsat do okna Kalkulačky."
+                )
+            except (ValueError, OSError, TypeError) as exc:
+                self.output.append(f"<b>DESKTOP AI:</b> Výpočet se nepodařil: {exc}")
+            return
+
+        if any(term in normalized for term in ("najdi soubor", "vyhledej soubor", "najdi složku", "vyhledej složku")):
+            allowed, ask = self.policy.decide("read_user_files")
+            if not allowed:
+                self.output.append("<b>DESKTOP AI:</b> Vyhledávání souborů je zakázané v oprávněních.")
+                return
+            query = re.sub(r".*?(?:najdi|vyhledej)\s+(?:soubor|složku|souboru|složky)\s*", "", normalized).strip()
+            if ask and QMessageBox.question(
+                self, "Povolit vyhledávání",
+                "Prohledat názvy pouze ve složkách Plocha, Dokumenty a Stažené soubory?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            ) != QMessageBox.StandardButton.Yes:
+                self.output.append("<b>DESKTOP AI:</b> Vyhledávání bylo zrušeno.")
+                return
+            results = find_user_files(query)
+            if results:
+                self.output.append("<b>DESKTOP AI:</b> Nalezené položky (hledají se pouze názvy):<br>" + "<br>".join(str(p) for p in results[:30]))
+            else:
+                self.output.append("<b>DESKTOP AI:</b> V běžných uživatelských složkách jsem nic nenašel.")
+            return
+
         action = detect_app_action(prompt)
         if action is not None:
             capability = "close_apps" if action.operation == "close" else "launch_apps"
