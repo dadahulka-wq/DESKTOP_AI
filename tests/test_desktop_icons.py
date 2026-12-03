@@ -17,7 +17,7 @@ def test_resolve_icon_matches_czech_inflected_game_name():
 
 def test_resolve_icon_rejects_ambiguous_partial_name():
     icons = [
-        DesktopIcon("Fortnite", 0, 0, 0),
+        DesktopIcon("Fortnite Launcher", 0, 0, 0),
         DesktopIcon("Fortnite Editor", 1, 80, 0),
     ]
 
