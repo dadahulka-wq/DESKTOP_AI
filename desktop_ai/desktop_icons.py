@@ -209,7 +209,7 @@ def list_desktop_icons() -> list[DesktopIcon]:
 
 def _normalize(value: str) -> str:
     value = re.sub(r"[^a-z0-9]+", "", value.casefold())
-    for ending in ("ovi", "u", "a", "y", "e"):
+    for ending in ("ovi", "u", "a", "y"):
         if value.endswith(ending) and len(value) > len(ending) + 2:
             value = value[:-len(ending)]
             break
