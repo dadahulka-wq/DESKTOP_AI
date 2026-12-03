@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 from desktop_ai.actions import close_app, detect_app_action, launch_app
 from desktop_ai.ai import LocalAIError, OllamaClient
 from desktop_ai.core import PermissionManager, Settings
+from desktop_ai.hotkey import GlobalHotkey, HotkeyBridge
 from desktop_ai.pet import PET_ART, PetOverlay
 from desktop_ai.system import snapshot
 
@@ -100,6 +101,11 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(900, 600)
         self.setStyleSheet(STYLE)
         self.build()
+
+        self.hotkey_bridge = HotkeyBridge(self)
+        self.hotkey_bridge.open_requested.connect(self.show_main)
+        self.global_hotkey = GlobalHotkey(self.hotkey_bridge)
+        self.global_hotkey.start()
 
         self.pet_overlay = PetOverlay()
         self.pet_overlay.set_pet(self.settings.pet)
@@ -519,6 +525,7 @@ class MainWindow(QMainWindow):
             return
         self._allow_exit = True
         self.settings.save()
+        self.global_hotkey.stop()
         self.pet_overlay.close()
         self.tray.hide()
         self.close()
