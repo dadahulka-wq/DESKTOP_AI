@@ -600,7 +600,7 @@ class MainWindow(QMainWindow):
 
         normalized = prompt.casefold()
         icon_match = re.search(
-            r"(?:přesuň|presun|přemísti|premisti|dej)\\s+(.+?)\\s+(?:k|ke|vedle|blízko|blizko)\\s+(.+?)(?:\\s+na plochu)?[.!?]*$",
+            r"(?:přesuň|presun|přemísti|premisti|dej)\s+(.+?)\s+(?:k|ke|vedle|blízko|blizko)\s+(.+?)(?:\s+na plochu)?[.!?]*$",
             prompt,
             re.IGNORECASE,
         )
