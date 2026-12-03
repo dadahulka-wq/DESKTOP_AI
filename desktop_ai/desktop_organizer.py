@@ -18,7 +18,7 @@ def desktop_path() -> Path:
     try:
         with winreg.OpenKey(
             winreg.HKEY_CURRENT_USER,
-            r"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders",
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
         ) as key:
             value, _ = winreg.QueryValueEx(key, "Desktop")
         return Path(os.path.expandvars(value)).expanduser()
