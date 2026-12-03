@@ -276,6 +276,13 @@ class MainWindow(QMainWindow):
             layout.addWidget(frame)
             self.metrics[key] = (label, bar)
 
+        self.apps_label = QLabel("Aplikace: načítání…")
+        self.apps_label.setWordWrap(True)
+        self.apps_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(self.apps_label)
+        self.drives_label = QLabel("Disky: načítání…")
+        self.drives_label.setWordWrap(True)
+        layout.addWidget(self.drives_label)
         layout.addStretch()
         return page
 
@@ -515,6 +522,18 @@ class MainWindow(QMainWindow):
                 label, bar = self.metrics[key]
                 label.setText(value)
                 bar.setValue(max(0, min(100, round(percent))))
+            if hasattr(self, "drives_label"):
+                drives = disk_inventory()
+                details = [
+                    f"{d['drive']} {d['used_gb']:.1f}/{d['total_gb']:.1f} GB využito"
+                    for d in drives
+                ]
+                self.drives_label.setText("Disky: " + (" | ".join(details) if details else "nedostupné"))
+            if hasattr(self, "apps_label"):
+                apps = installed_apps()
+                self.apps_label.setText(
+                    f"Nalezeno aplikací: {len(apps)}\\n" + ", ".join(app.name for app in apps[:80])
+                )
         except Exception:
             LOG.exception("System metrics unavailable")
 
