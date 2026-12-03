@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
 
 from desktop_ai.actions import close_app, detect_app_action, launch_app
 from desktop_ai.ai import LocalAIError, OllamaClient
-from desktop_ai.automation import calculate_expression, open_chrome_youtube
+from desktop_ai.automation import open_calculator_and_type, open_chrome_youtube
 from desktop_ai.core import PermissionManager, Settings
 from desktop_ai.hotkey import GlobalHotkey, HotkeyBridge
 from desktop_ai.inventory import disk_inventory, find_user_files, installed_apps
@@ -464,7 +464,7 @@ class MainWindow(QMainWindow):
             expression = calc_match.group(1).strip().rstrip(" .")
             expression = expression.replace("x", "*").replace(":", "/")
             try:
-                result = calculate_expression(expression)
+                result = open_calculator_and_type(expression)
                 allowed, ask = self.policy.decide("launch_apps")
                 if not allowed:
                     self.output.append("<b>DESKTOP AI:</b> Spouštění aplikací je zakázané.")
@@ -475,11 +475,9 @@ class MainWindow(QMainWindow):
                     QMessageBox.StandardButton.No,
                 ) != QMessageBox.StandardButton.Yes:
                     return
-                launch_app(detect_app_action("otevři kalkulačku"))
                 self.output.append(
-                    f"<b>DESKTOP AI:</b> Otevřel jsem Kalkulačku. Výraz {expression} "
-                    f"jsem bezpečně vypočítal: <b>{result:g}</b>. "
-                    "Zatím ho neumím fyzicky vepsat do okna Kalkulačky."
+                    f"<b>DESKTOP AI:</b> Otevřel jsem Kalkulačku, zadal výraz {expression} "
+                    f"a výsledek je <b>{result:g}</b>."
                 )
             except (ValueError, OSError, TypeError) as exc:
                 self.output.append(f"<b>DESKTOP AI:</b> Výpočet se nepodařil: {exc}")
