@@ -4,7 +4,7 @@ import logging
 import os
 import re
 
-from PySide6.QtCore import Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QThread, QTimer, Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QApplication,
@@ -33,7 +33,12 @@ from desktop_ai.ai import LocalAIError, OllamaClient
 from desktop_ai.automation import open_calculator_and_type, open_chrome_youtube
 from desktop_ai.core import PermissionManager, Settings
 from desktop_ai.hotkey import GlobalHotkey, HotkeyBridge
-from desktop_ai.inventory import disk_inventory, find_user_files, installed_apps, match_start_menu_app
+from desktop_ai.inventory import (
+    disk_inventory,
+    find_user_files,
+    installed_apps,
+    match_start_menu_app,
+)
 from desktop_ai.pet import PET_ART, PetOverlay
 from desktop_ai.system import snapshot
 
