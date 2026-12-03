@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from desktop_ai.actions import detect_app_action, launch_app
 from desktop_ai.ai import LocalAIError, OllamaClient
 from desktop_ai.core import PermissionManager, Settings
 from desktop_ai.pet import PET_ART, PetOverlay
@@ -234,7 +235,7 @@ class MainWindow(QMainWindow):
         layout.addLayout(row)
 
         note = QLabel(
-            "Zatím jde o chat. AI zatím nespouští příkazy ani sama nemění nastavení Windows."
+            "Umí bezpečně spustit vybrané aplikace po potvrzení. Další akce přidáme postupně."
         )
         note.setWordWrap(True)
         note.setStyleSheet("color: #9ca3af;")
@@ -415,6 +416,42 @@ class MainWindow(QMainWindow):
             return
         self.prompt.clear()
         self.output.append(f"<b>Ty:</b> {prompt}")
+
+        action = detect_app_action(prompt)
+        if action is not None:
+            allowed, confirmation_required = self.policy.decide("launch_apps")
+            if not allowed:
+                self.output.append(
+                    "<b>DESKTOP AI:</b> Spouštění aplikací je v Nastavení oprávnění zakázané."
+                )
+                return
+            if confirmation_required:
+                answer = QMessageBox.question(
+                    self,
+                    "Potvrdit spuštění aplikace",
+                    f"Povolit spuštění: {action.label}?\\n\\n"
+                    "DESKTOP AI spustí pouze předem povolenou aplikaci, nikoli příkaz z AI modelu.",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if answer != QMessageBox.StandardButton.Yes:
+                    self.output.append("<b>DESKTOP AI:</b> Spuštění bylo zrušeno.")
+                    return
+            try:
+                launch_app(action)
+                self.output.append(f"<b>DESKTOP AI:</b> Požadavek na spuštění aplikace {action.label} byl předán Windows.")
+            except (OSError, FileNotFoundError) as exc:
+                self.output.append(f"<b>DESKTOP AI:</b> Aplikaci {action.label} se nepodařilo spustit: {exc}")
+            return
+
+        normalized = prompt.casefold()
+        if any(term in normalized for term in ("organizuj plochu", "zorganizuj plochu", "uspořádej plochu", "usporadej plochu")):
+            self.output.append(
+                "<b>DESKTOP AI:</b> Organizace plochy zatím není implementovaná. "
+                "Nejdřív připravíme náhled změn a přesun provedeme až po tvém potvrzení."
+            )
+            return
+
         self.send_btn.setEnabled(False)
         self.worker = Worker(
             OllamaClient(self.settings.ollama_url, self.settings.ollama_model),
