@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 
 from PySide6.QtCore import Qt, QThread, QTimer, Signal
@@ -32,7 +33,7 @@ from desktop_ai.ai import LocalAIError, OllamaClient
 from desktop_ai.automation import open_calculator_and_type, open_chrome_youtube
 from desktop_ai.core import PermissionManager, Settings
 from desktop_ai.hotkey import GlobalHotkey, HotkeyBridge
-from desktop_ai.inventory import disk_inventory, find_user_files, installed_apps
+from desktop_ai.inventory import disk_inventory, find_user_files, installed_apps, match_start_menu_app
 from desktop_ai.pet import PET_ART, PetOverlay
 from desktop_ai.system import snapshot
 
@@ -479,7 +480,7 @@ class MainWindow(QMainWindow):
                     f"<b>DESKTOP AI:</b> Otevřel jsem Kalkulačku, zadal výraz {expression} "
                     f"a výsledek je <b>{result:g}</b>."
                 )
-            except (ValueError, OSError, TypeError) as exc:
+            except Exception as exc:
                 self.output.append(f"<b>DESKTOP AI:</b> Výpočet se nepodařil: {exc}")
             return
 
@@ -505,6 +506,26 @@ class MainWindow(QMainWindow):
             return
 
         action = detect_app_action(prompt)
+        if action is None and normalized.startswith(("otevři ", "otevri ", "spusť ", "spust ", "zapni ")):
+            app_query = re.sub(r"^(otevři|otevri|spusť|spust|zapni)\\s+", "", normalized).strip()
+            app_match = match_start_menu_app(app_query)
+            if app_match is not None:
+                allowed, ask = self.policy.decide("launch_apps")
+                if not allowed:
+                    self.output.append("<b>DESKTOP AI:</b> Spouštění aplikací je zakázané.")
+                    return
+                if ask and QMessageBox.question(
+                    self, "Potvrdit spuštění", f"Otevřít aplikaci {app_match.name}?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                ) != QMessageBox.StandardButton.Yes:
+                    return
+                try:
+                    os.startfile(app_match.target)
+                    self.output.append(f"<b>DESKTOP AI:</b> Otevřel jsem {app_match.name}.")
+                except OSError as exc:
+                    self.output.append(f"<b>DESKTOP AI:</b> Aplikaci se nepodařilo spustit: {exc}")
+                return
         if action is not None:
             capability = "close_apps" if action.operation == "close" else "launch_apps"
             allowed, confirmation_required = self.policy.decide(capability)
