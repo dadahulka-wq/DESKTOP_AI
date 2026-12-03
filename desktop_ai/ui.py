@@ -36,7 +36,11 @@ from desktop_ai.automation import (
     open_chrome_youtube_search,
 )
 from desktop_ai.core import PermissionManager, Settings
-from desktop_ai.desktop_organizer import (\n    organize_desktop,\n    plan_desktop_organization,\n    undo_last_organization,\n)
+from desktop_ai.desktop_organizer import (
+    organize_desktop,
+    plan_desktop_organization,
+    undo_last_organization,
+)
 from desktop_ai.hotkey import GlobalHotkey, HotkeyBridge
 from desktop_ai.inventory import (
     disk_inventory,
