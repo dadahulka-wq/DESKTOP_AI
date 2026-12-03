@@ -33,7 +33,7 @@ class Settings:
     })
 
     @classmethod
-    def load(cls) -> "Settings":
+    def load(cls) -> Settings:
         path = data_dir() / "settings.json"
         if not path.exists():
             return cls()
