@@ -1,7 +1,10 @@
 from __future__ import annotations
+
 import shutil
 from dataclasses import dataclass
+
 import psutil
+
 
 @dataclass(frozen=True)
 class Snapshot:
@@ -12,9 +15,16 @@ class Snapshot:
     disk_free: float
     disk_total: float
 
+
 def snapshot() -> Snapshot:
-    mem = psutil.virtual_memory()
+    memory = psutil.virtual_memory()
     disk = shutil.disk_usage("C:\\")
-    gb = 1024 ** 3
-    return Snapshot(psutil.cpu_percent(interval=None), mem.percent, mem.used/gb, mem.total/gb,
-                    disk.free/gb, disk.total/gb)
+    gb = 1024**3
+    return Snapshot(
+        cpu=psutil.cpu_percent(interval=None),
+        ram_percent=memory.percent,
+        ram_used=memory.used / gb,
+        ram_total=memory.total / gb,
+        disk_free=disk.free / gb,
+        disk_total=disk.total / gb,
+    )
