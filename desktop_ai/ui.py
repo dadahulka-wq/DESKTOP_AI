@@ -41,6 +41,7 @@ from desktop_ai.desktop_organizer import (
     plan_desktop_organization,
     undo_last_organization,
 )
+from desktop_ai.desktop_icons import move_desktop_icon_near, plan_icon_move
 from desktop_ai.hotkey import GlobalHotkey, HotkeyBridge
 from desktop_ai.inventory import (
     disk_inventory,
@@ -362,7 +363,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(save)
 
         hint = QLabel(
-            "Pro chat nainstaluj Ollama a stáhni model, například qwen2.5:3b. "
+            "Doporučený model pro tento notebook: qwen3.5:4b. Pokud ještě není stažený, spusť v PowerShellu: ollama pull qwen3.5:4b. "
             "Zavření hlavního okna aplikaci pouze skryje do oznamovací oblasti. "
             "DESKTOP AI otevřeš globální zkratkou Alt + ;."
         )
@@ -598,6 +599,40 @@ class MainWindow(QMainWindow):
             return
 
         normalized = prompt.casefold()
+        icon_match = re.search(
+            r"(?:přesuň|presun|přemísti|premisti|dej)\\s+(.+?)\\s+(?:k|ke|vedle|blízko|blizko)\\s+(.+?)(?:\\s+na plochu)?[.!?]*$",
+            prompt,
+            re.IGNORECASE,
+        )
+        if icon_match:
+            allowed, _ = self.policy.decide("organize_desktop")
+            if not allowed:
+                self.output.append("<b>DESKTOP AI:</b> Přesouvání ikon je zakázané v oprávněních Organizace plochy.")
+                return
+            source_name = icon_match.group(1).strip(" .!?")
+            target_name = icon_match.group(2).strip(" .!?")
+            try:
+                plan = plan_icon_move(source_name, target_name)
+                preview = (
+                    f"Přesunout ikonu „{plan.source.name}“ vedle „{plan.target.name}“?\\n\\n"
+                    "Přesune se pouze pozice zástupce na ploše. Hra ani její soubory se nepřesouvají."
+                )
+                answer = QMessageBox.question(
+                    self, "Potvrdit přesun ikony", preview,
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if answer != QMessageBox.StandardButton.Yes:
+                    self.output.append("<b>DESKTOP AI:</b> Přesun ikony byl zrušen.")
+                    return
+                moved = move_desktop_icon_near(source_name, target_name)
+                self.output.append(
+                    f"<b>DESKTOP AI:</b> Ikonu „{moved.source.name}“ jsem přesunul vedle „{moved.target.name}“."
+                )
+            except (OSError, ValueError, LookupError, RuntimeError) as exc:
+                self.output.append(f"<b>DESKTOP AI:</b> Ikonu se nepodařilo přesunout: {exc}")
+            return
+
         if any(phrase in normalized for phrase in (
             "vrať poslední organizaci", "vrat posledni organizaci",
             "vrať organizaci plochy", "vrat organizaci plochy",
