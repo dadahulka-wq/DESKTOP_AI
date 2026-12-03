@@ -45,12 +45,7 @@ class PetOverlay(QWidget):
         self.avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.avatar.setStyleSheet(
             "QLabel { background: rgba(25, 36, 56, 225); border: 1px solid #536985; "
-            "border-radius: 30px; font-size:  fiftypt; padding: 5px; }"
-        )
-        self.avatar.setText("🦦")
-        self.avatar.setStyleSheet(
-            "QLabel { background: rgba(25, 36, 56, 225); border: 1px solid #536985; "
-            "border-radius: 30px; font-size:  fiftypt; padding: 5px; }".replace("fifty", "50")
+            "border-radius: 30px; font-size: 50pt; padding: 5px; }"
         )
         layout.addWidget(self.avatar, 1)
 
