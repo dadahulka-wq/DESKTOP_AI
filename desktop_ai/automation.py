@@ -22,7 +22,14 @@ _ALLOWED_OPERATORS = {
 
 def calculate_expression(expression: str) -> float:
     """Evaluate basic arithmetic only; never execute Python expressions."""
-    normalized = expression.replace(",", ".").replace("×", "*").replace("÷", "/")
+    normalized = (
+        expression.replace(",", ".")
+        .replace("×", "*")
+        .replace("÷", "/")
+        .replace("x", "*")
+        .replace("X", "*")
+        .replace(":", "/")
+    )
     tree = ast.parse(normalized, mode="eval")
 
     def visit(node: ast.AST) -> float:
