@@ -546,7 +546,7 @@ class MainWindow(QMainWindow):
                 answer = QMessageBox.question(
                     self,
                     f"Potvrdit {verb} aplikace",
-                    f"Povolit {verb}: {action.label}?\\n\\n"
+                    f"Povolit {verb}: {action.label}?\n\n"
                     "Akce se týká pouze konkrétní aplikace ze seznamu DESKTOP AI.",
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                     QMessageBox.StandardButton.No,
@@ -611,7 +611,7 @@ class MainWindow(QMainWindow):
         self.worker = Worker(
             OllamaClient(self.settings.ollama_url, self.settings.ollama_model),
             prompt,
-            "\\n".join(context_lines),
+            "\n".join(context_lines),
         )
         self.worker.ok.connect(lambda answer: self.output.append(f"<b>Asistent:</b> {answer}"))
         self.worker.fail.connect(self.chat_error)
@@ -651,7 +651,7 @@ class MainWindow(QMainWindow):
                 if self.settings.permissions.get("inspect_apps", "ask") == "auto":
                     apps = installed_apps()
                     self.apps_label.setText(
-                        f"Nalezeno aplikací: {len(apps)}\\n" + ", ".join(app.name for app in apps[:80])
+                        f"Nalezeno aplikací: {len(apps)}\n" + ", ".join(app.name for app in apps[:80])
                     )
                 else:
                     self.apps_label.setText(
