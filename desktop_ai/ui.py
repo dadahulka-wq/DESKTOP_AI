@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import re
 
-from PySide6.QtCore import QThread, QTimer, Qt, Signal
+from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QApplication,
@@ -28,11 +28,11 @@ from PySide6.QtWidgets import (
 )
 
 from desktop_ai.actions import close_app, detect_app_action, launch_app
-from desktop_ai.automation import calculate_expression, open_chrome_youtube
-from desktop_ai.inventory import disk_inventory, find_user_files, installed_apps
 from desktop_ai.ai import LocalAIError, OllamaClient
+from desktop_ai.automation import calculate_expression, open_chrome_youtube
 from desktop_ai.core import PermissionManager, Settings
 from desktop_ai.hotkey import GlobalHotkey, HotkeyBridge
+from desktop_ai.inventory import disk_inventory, find_user_files, installed_apps
 from desktop_ai.pet import PET_ART, PetOverlay
 from desktop_ai.system import snapshot
 
