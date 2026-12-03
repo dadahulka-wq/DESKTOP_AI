@@ -5,6 +5,7 @@ def test_detects_calculator_request():
     action = detect_app_action("Otevři kalkulačku")
     assert action is not None
     assert action.key == "calculator"
+    assert action.operation == "launch"
 
 
 def test_detects_task_manager_request():
@@ -18,6 +19,20 @@ def test_detects_fortnite_request():
     assert action is not None
     assert action.key == "fortnite"
     assert action.kind == "uri"
+
+
+def test_detects_close_fortnite_request():
+    action = detect_app_action("zavři hru fortnite")
+    assert action is not None
+    assert action.key == "fortnite"
+    assert action.operation == "close"
+
+
+def test_detects_close_calculator_request():
+    action = detect_app_action("zavři kalkulačku")
+    assert action is not None
+    assert action.key == "calculator"
+    assert action.operation == "close"
 
 
 def test_ignores_non_action_chat():
