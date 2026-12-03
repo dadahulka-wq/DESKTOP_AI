@@ -52,6 +52,23 @@ def calculate_expression(expression: str) -> float:
     return visit(tree)
 
 
+def open_calculator_and_type(expression: str) -> float:
+    """Open Windows Calculator, target its window, and enter a validated expression."""
+    result = calculate_expression(expression)
+    import subprocess
+    import time
+
+    from pywinauto import Desktop
+
+    subprocess.Popen(["calc.exe"], shell=False)
+    window = Desktop(backend="uia").window(title_re=".*(Calculator|Kalkulačka).*")
+    window.wait("visible", timeout=12)
+    window.set_focus()
+    time.sleep(0.25)
+    window.type_keys(expression + "{ENTER}", with_spaces=True)
+    return result
+
+
 def chrome_executable() -> Path | None:
     try:
         with winreg.OpenKey(
