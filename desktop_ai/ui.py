@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from desktop_ai.actions import detect_app_action, launch_app
+from desktop_ai.actions import close_app, detect_app_action, launch_app
 from desktop_ai.ai import LocalAIError, OllamaClient
 from desktop_ai.core import PermissionManager, Settings
 from desktop_ai.pet import PET_ART, PetOverlay
@@ -44,6 +44,7 @@ PETS = {
 }
 PERMS = {
     "launch_apps": "Spouštění aplikací",
+    "close_apps": "Zavírání aplikací",
     "read_user_files": "Čtení osobních souborů",
     "organize_desktop": "Organizace plochy",
     "delete_files": "Mazání souborů",
@@ -419,29 +420,50 @@ class MainWindow(QMainWindow):
 
         action = detect_app_action(prompt)
         if action is not None:
-            allowed, confirmation_required = self.policy.decide("launch_apps")
+            capability = "close_apps" if action.operation == "close" else "launch_apps"
+            allowed, confirmation_required = self.policy.decide(capability)
             if not allowed:
                 self.output.append(
-                    "<b>DESKTOP AI:</b> Spouštění aplikací je v Nastavení oprávnění zakázané."
+                    f"<b>DESKTOP AI:</b> {action.label}: tato funkce je v Nastavení oprávnění zakázaná."
                 )
                 return
+            verb = "zavření" if action.operation == "close" else "spuštění"
             if confirmation_required:
                 answer = QMessageBox.question(
                     self,
-                    "Potvrdit spuštění aplikace",
-                    f"Povolit spuštění: {action.label}?\\n\\n"
-                    "DESKTOP AI spustí pouze předem povolenou aplikaci, nikoli příkaz z AI modelu.",
+                    f"Potvrdit {verb} aplikace",
+                    f"Povolit {verb}: {action.label}?\\n\\n"
+                    "Akce se týká pouze konkrétní aplikace ze seznamu DESKTOP AI.",
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                     QMessageBox.StandardButton.No,
                 )
                 if answer != QMessageBox.StandardButton.Yes:
-                    self.output.append("<b>DESKTOP AI:</b> Spuštění bylo zrušeno.")
+                    self.output.append(f"<b>DESKTOP AI:</b> {verb.capitalize()} bylo zrušeno.")
                     return
             try:
-                launch_app(action)
-                self.output.append(f"<b>DESKTOP AI:</b> Požadavek na spuštění aplikace {action.label} byl předán Windows.")
-            except (OSError, FileNotFoundError) as exc:
-                self.output.append(f"<b>DESKTOP AI:</b> Aplikaci {action.label} se nepodařilo spustit: {exc}")
+                if action.operation == "close":
+                    closed = close_app(action)
+                    if closed:
+                        self.output.append(
+                            f"<b>DESKTOP AI:</b> Windows dostal požadavek na zavření aplikace "
+                            f"{action.label}."
+                        )
+                    else:
+                        self.output.append(
+                            f"<b>DESKTOP AI:</b> Nenašel jsem otevřené okno aplikace "
+                            f"{action.label}. Pokud běží na pozadí nebo nemá běžné okno, "
+                            "zavření zatím není podporováno."
+                        )
+                else:
+                    launch_app(action)
+                    self.output.append(
+                        f"<b>DESKTOP AI:</b> Požadavek na spuštění aplikace "
+                        f"{action.label} byl předán Windows."
+                    )
+            except (OSError, FileNotFoundError, ValueError) as exc:
+                self.output.append(
+                    f"<b>DESKTOP AI:</b> Akci pro {action.label} se nepodařilo provést: {exc}"
+                )
             return
 
         normalized = prompt.casefold()
