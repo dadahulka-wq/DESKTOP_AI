@@ -4,6 +4,7 @@ import ast
 import operator
 import os
 import subprocess
+import time
 import winreg
 from pathlib import Path
 
@@ -55,9 +56,6 @@ def calculate_expression(expression: str) -> float:
 def open_calculator_and_type(expression: str) -> float:
     """Open Windows Calculator, target its window, and enter a validated expression."""
     result = calculate_expression(expression)
-    import subprocess
-    import time
-
     from pywinauto import Desktop
 
     subprocess.Popen(["calc.exe"], shell=False)
