@@ -36,7 +36,7 @@ from desktop_ai.automation import (
     open_chrome_youtube_search,
 )
 from desktop_ai.core import PermissionManager, Settings
-from desktop_ai.desktop_organizer import organize_desktop, plan_desktop_organization
+from desktop_ai.desktop_organizer import (\n    organize_desktop,\n    plan_desktop_organization,\n    undo_last_organization,\n)
 from desktop_ai.hotkey import GlobalHotkey, HotkeyBridge
 from desktop_ai.inventory import (
     disk_inventory,
@@ -594,6 +594,35 @@ class MainWindow(QMainWindow):
             return
 
         normalized = prompt.casefold()
+        if any(phrase in normalized for phrase in (
+            "vrať poslední organizaci", "vrat posledni organizaci",
+            "vrať organizaci plochy", "vrat organizaci plochy",
+            "undo organizace plochy",
+        )):
+            allowed, _ = self.policy.decide("organize_desktop")
+            if not allowed:
+                self.output.append("<b>DESKTOP AI:</b> Organizace plochy je zakázaná v oprávněních.")
+                return
+            answer = QMessageBox.question(
+                self, "Vrátit organizaci plochy",
+                "Obnovit soubory do původních umístění podle posledního záznamu? "
+                "Pokud původní soubor už existuje, nebude přepsán.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                self.output.append("<b>DESKTOP AI:</b> Vrácení organizace bylo zrušeno.")
+                return
+            try:
+                restored, remaining = undo_last_organization()
+                self.output.append(
+                    f"<b>DESKTOP AI:</b> Obnoveno {restored} souborů. "
+                    f"Položek čekajících na vyřešení konfliktu: {remaining}."
+                )
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                self.output.append(f"<b>DESKTOP AI:</b> Organizaci se nepodařilo vrátit: {exc}")
+            return
+
         if "plochu" in normalized and any(
             term in normalized for term in ("organizuj", "uspořádej", "usporadej", "ukliď", "uklid")
         ):
