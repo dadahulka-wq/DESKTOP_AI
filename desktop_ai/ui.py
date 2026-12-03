@@ -30,8 +30,8 @@ from PySide6.QtWidgets import (
 
 from desktop_ai.actions import close_app, detect_app_action, launch_app
 from desktop_ai.ai import LocalAIError, OllamaClient
-from desktop_ai.automation import open_calculator_and_type, open_chrome_youtube
-from desktop_ai.core import PermissionManager, Settings
+from desktop_ai.automation import (\n    calculate_expression,\n    open_calculator_and_type,\n    open_chrome_youtube_search,\n)
+from desktop_ai.core import PermissionManager, Settings\nfrom desktop_ai.desktop_organizer import organize_desktop, plan_desktop_organization
 from desktop_ai.hotkey import GlobalHotkey, HotkeyBridge
 from desktop_ai.inventory import (
     disk_inventory,
@@ -444,48 +444,54 @@ class MainWindow(QMainWindow):
         self.output.append(f"<b>Ty:</b> {prompt}")
 
         normalized = prompt.casefold()
-        if ("chrome" in normalized or "chrom" in normalized) and "youtube" in normalized and any(
-            term in normalized for term in ("otevři", "otevri", "spusť", "spust", "zapni")
-        ):
+        if ("youtube" in normalized and any(
+            term in normalized for term in ("chrome", "chrom", "youtube")
+        ) and any(term in normalized for term in ("otevři", "otevri", "spusť", "spust", "najdi", "vyhledej"))):
             allowed, ask = self.policy.decide("launch_apps")
             if not allowed:
                 self.output.append("<b>DESKTOP AI:</b> Spouštění aplikací je zakázané.")
                 return
+            query_match = re.search(r"(?:vyhledej|najdi)\\s+(?:tam\\s+|na\\s+youtube\\s+)?(.+?)(?:\\s+(?:nejnovější|nejnovejsi|poslední|posledni)\\s+video)?$", prompt, re.IGNORECASE)
+            query = query_match.group(1).strip() if query_match else ""
+            newest = any(word in normalized for word in ("nejnovější", "nejnovejsi", "poslední video", "posledni video"))
+            if not query or query.casefold() in {"youtube", "video"}:
+                query = "Housebox" if "housebox" in normalized else "YouTube"
             if ask and QMessageBox.question(
-                self, "Potvrdit spuštění", "Otevřít YouTube v Google Chrome?",
+                self, "Potvrdit spuštění",
+                f"Otevřít Google Chrome a vyhledat na YouTube: {query}?",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             ) != QMessageBox.StandardButton.Yes:
                 return
             try:
-                open_chrome_youtube()
-                self.output.append("<b>DESKTOP AI:</b> Otevřel jsem YouTube v Google Chrome.")
-            except OSError as exc:
+                open_chrome_youtube_search(query, newest=newest)
+                suffix = " (výsledky seřazené podle data nahrání)" if newest else ""
+                self.output.append(f"<b>DESKTOP AI:</b> Otevřel jsem Chrome a hledání „{query}“ na YouTube{suffix}.")
+            except (OSError, ValueError) as exc:
                 self.output.append(f"<b>DESKTOP AI:</b> Chrome se nepodařilo spustit: {exc}")
             return
 
         calc_match = re.search(
-            r"(?:zadej|spočítej|spocitej|vypočítej|vypocitej)\s+([0-9+\-*/().,: x×÷]+)",
+            r"(?:zadej|spočítej|spocitej|vypočítej|vypocitej)\\s+([0-9+\\-*/().,: x×÷ ]+)",
             normalized,
         )
         if calc_match and any(term in normalized for term in ("kalkula", "calc")):
             expression = calc_match.group(1).strip().rstrip(" .")
-            expression = expression.replace("x", "*").replace(":", "/")
             try:
-                result = open_calculator_and_type(expression)
+                result = calculate_expression(expression)
                 allowed, ask = self.policy.decide("launch_apps")
                 if not allowed:
                     self.output.append("<b>DESKTOP AI:</b> Spouštění aplikací je zakázané.")
                     return
                 if ask and QMessageBox.question(
-                    self, "Potvrdit akci", "Otevřít Kalkulačku a vypočítat zadaný výraz?",
+                    self, "Potvrdit akci", f"Otevřít Kalkulačku a zadat výraz {expression}?",
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                     QMessageBox.StandardButton.No,
                 ) != QMessageBox.StandardButton.Yes:
                     return
+                actual_result = open_calculator_and_type(expression)
                 self.output.append(
-                    f"<b>DESKTOP AI:</b> Otevřel jsem Kalkulačku, zadal výraz {expression} "
-                    f"a výsledek je <b>{result:g}</b>."
+                    f"<b>DESKTOP AI:</b> Zadal jsem {expression}. Výsledek podle výpočtu: <b>{actual_result:g}</b>."
                 )
             except Exception as exc:
                 self.output.append(f"<b>DESKTOP AI:</b> Výpočet se nepodařil: {exc}")
@@ -581,11 +587,39 @@ class MainWindow(QMainWindow):
             return
 
         normalized = prompt.casefold()
-        if any(term in normalized for term in ("organizuj plochu", "zorganizuj plochu", "uspořádej plochu", "usporadej plochu")):
-            self.output.append(
-                "<b>DESKTOP AI:</b> Organizace plochy zatím není implementovaná. "
-                "Nejdřív připravíme náhled změn a přesun provedeme až po tvém potvrzení."
-            )
+        if any(term in normalized for term in (
+            "organizuj plochu", "zorganizuj plochu", "uspořádej plochu",
+            "usporadej plochu", "ukliď plochu", "uklid plochu",
+        )):
+            allowed, ask = self.policy.decide("organize_desktop")
+            if not allowed:
+                self.output.append("<b>DESKTOP AI:</b> Organizace plochy je zakázaná v oprávněních.")
+                return
+            try:
+                plan = plan_desktop_organization()
+                if not plan:
+                    self.output.append("<b>DESKTOP AI:</b> Na ploše nejsou soubory, které by bylo potřeba roztřídit. Složky a zástupci aplikací zůstávají na místě.")
+                    return
+                preview = "\\n".join(f"• {item.source.name} → {item.destination.parent.name}/" for item in plan[:25])
+                extra = f"\\n… a dalších {len(plan) - 25} položek." if len(plan) > 25 else ""
+                message = (
+                    f"Navrhuji roztřídit {len(plan)} souborů do tematických složek.\\n\\n"
+                    f"{preview}{extra}\\n\\n"
+                    "Stávající složky a zástupci (.lnk/.url) se nepřesouvají. Nic se nemaže ani nepřepisuje."
+                )
+                if ask or True:
+                    answer = QMessageBox.question(
+                        self, "Náhled organizace plochy", message,
+                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                        QMessageBox.StandardButton.No,
+                    )
+                    if answer != QMessageBox.StandardButton.Yes:
+                        self.output.append("<b>DESKTOP AI:</b> Organizaci plochy jsem neprovedl.")
+                        return
+                moved = organize_desktop(plan)
+                self.output.append(f"<b>DESKTOP AI:</b> Hotovo. Přesunul jsem {moved} souborů do přehledných složek. Nic nebylo smazáno.")
+            except (OSError, ValueError) as exc:
+                self.output.append(f"<b>DESKTOP AI:</b> Plochu se nepodařilo uspořádat: {exc}")
             return
 
         self.send_btn.setEnabled(False)
