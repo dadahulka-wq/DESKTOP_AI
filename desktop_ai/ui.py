@@ -479,7 +479,7 @@ class MainWindow(QMainWindow):
             return
 
         calc_match = re.search(
-            r"(?:zadej|spočítej|spocitej|vypočítej|vypocitej)\s+([0-9+\-*/().,: x×÷ ]+)",
+            r"(?:zadej|spočítej|spocitej|vypočítej|vypocitej)\s+(?:tam\s+)?([0-9+\-*/().,: x×÷ ]+)",
             normalized,
         )
         if calc_match and any(term in normalized for term in ("kalkula", "calc")):
@@ -594,10 +594,9 @@ class MainWindow(QMainWindow):
             return
 
         normalized = prompt.casefold()
-        if any(term in normalized for term in (
-            "organizuj plochu", "zorganizuj plochu", "uspořádej plochu",
-            "usporadej plochu", "ukliď plochu", "uklid plochu",
-        )):
+        if "plochu" in normalized and any(
+            term in normalized for term in ("organizuj", "uspořádej", "usporadej", "ukliď", "uklid")
+        ):
             allowed, ask = self.policy.decide("organize_desktop")
             if not allowed:
                 self.output.append("<b>DESKTOP AI:</b> Organizace plochy je zakázaná v oprávněních.")
