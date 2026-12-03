@@ -5,6 +5,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
+
 class LocalAIError(RuntimeError):
     pass
 
