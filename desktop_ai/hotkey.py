@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import logging
 
-from PySide6.QtCore import QObject, Signal
 from pynput import keyboard
+from PySide6.QtCore import QObject, Signal
 
 LOG = logging.getLogger(__name__)
 
