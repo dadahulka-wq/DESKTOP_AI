@@ -14,6 +14,7 @@ def test_permission_policy():
 def test_settings_round_trip(monkeypatch, tmp_path):
     monkeypatch.setattr("desktop_ai.core.data_dir", lambda: tmp_path)
     settings = Settings()
+    assert settings.permissions["inspect_apps"] == "ask"
     settings.pet = "fox"
     settings.pet_visible = False
     settings.permissions["launch_apps"] = "auto"
