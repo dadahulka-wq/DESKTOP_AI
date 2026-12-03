@@ -54,6 +54,32 @@ class _RemoteMemory:
     def __init__(self, hwnd: int):
         self.kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         self.user32 = ctypes.WinDLL("user32", use_last_error=True)
+        self.kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        self.kernel32.OpenProcess.restype = wintypes.HANDLE
+        self.kernel32.VirtualAllocEx.argtypes = [
+            wintypes.HANDLE, wintypes.LPVOID, ctypes.c_size_t, wintypes.DWORD, wintypes.DWORD
+        ]
+        self.kernel32.VirtualAllocEx.restype = wintypes.LPVOID
+        self.kernel32.VirtualFreeEx.argtypes = [
+            wintypes.HANDLE, wintypes.LPVOID, ctypes.c_size_t, wintypes.DWORD
+        ]
+        self.kernel32.VirtualFreeEx.restype = wintypes.BOOL
+        self.kernel32.WriteProcessMemory.argtypes = [
+            wintypes.HANDLE, wintypes.LPVOID, wintypes.LPCVOID, ctypes.c_size_t,
+            ctypes.POINTER(ctypes.c_size_t)
+        ]
+        self.kernel32.WriteProcessMemory.restype = wintypes.BOOL
+        self.kernel32.ReadProcessMemory.argtypes = [
+            wintypes.HANDLE, wintypes.LPCVOID, wintypes.LPVOID, ctypes.c_size_t,
+            ctypes.POINTER(ctypes.c_size_t)
+        ]
+        self.kernel32.ReadProcessMemory.restype = wintypes.BOOL
+        self.kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        self.kernel32.CloseHandle.restype = wintypes.BOOL
+        self.user32.GetWindowThreadProcessId.argtypes = [
+            wintypes.HWND, ctypes.POINTER(wintypes.DWORD)
+        ]
+        self.user32.GetWindowThreadProcessId.restype = wintypes.DWORD
         pid = wintypes.DWORD()
         self.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
         if not pid.value:
@@ -158,7 +184,7 @@ def _get_text(hwnd: int, remote: _RemoteMemory, index: int) -> str:
     remote.write(item_address, bytes(item))
     _send(hwnd, LVM_GETITEMTEXTW, index, item_address)
     raw = remote.read(text_address, 1024)
-    return raw.decode("utf-16-le", errors="ignore").split("\\x00", 1)[0].strip()
+    return raw.decode("utf-16-le", errors="ignore").split("\x00", 1)[0].strip()
 
 
 def _get_position(hwnd: int, remote: _RemoteMemory, index: int) -> tuple[int, int]:
