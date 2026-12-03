@@ -63,7 +63,11 @@ def open_calculator_and_type(expression: str) -> float:
     window.wait("visible", timeout=12)
     window.set_focus()
     time.sleep(0.25)
-    window.type_keys(expression + "{ENTER}", with_spaces=True)
+    safe_expression = (
+        expression.replace("x", "*").replace("X", "*")
+        .replace("×", "*").replace(":", "/").replace("÷", "/")
+    )
+    window.type_keys(safe_expression + "{ENTER}", with_spaces=True)
     return result
 
 
@@ -88,8 +92,20 @@ def chrome_executable() -> Path | None:
     return next((path for path in candidates if path.is_file()), None)
 
 
-def open_chrome_youtube() -> None:
+def open_chrome_youtube_search(query: str, newest: bool = False) -> None:
+    """Open a YouTube search in Chrome; optionally order results by upload date."""
+    from urllib.parse import quote_plus
+
     executable = chrome_executable()
     if executable is None:
         raise FileNotFoundError("Google Chrome nebyl nalezen. Zkontroluj jeho instalaci.")
-    subprocess.Popen([str(executable), "https://www.youtube.com"], shell=False)
+    if not query.strip():
+        raise ValueError("Vyhledávací dotaz nesmí být prázdný.")
+    url = f"https://www.youtube.com/results?search_query={quote_plus(query.strip())}"
+    if newest:
+        url += "&sp=CAI%253D"
+    subprocess.Popen([str(executable), url], shell=False)
+
+
+def open_chrome_youtube() -> None:
+    open_chrome_youtube_search("YouTube")
