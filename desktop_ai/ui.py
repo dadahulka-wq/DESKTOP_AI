@@ -89,15 +89,16 @@ class Worker(QThread):
     ok = Signal(str)
     fail = Signal(str)
 
-    def __init__(self, client: OllamaClient, prompt: str, context: str = ""):
+    def __init__(self, client: OllamaClient, prompt: str, context: str = "", history: list[dict[str, str]] | None = None):
         super().__init__()
         self.client = client
         self.prompt = prompt
         self.context = context
+        self.history = list(history or [])
 
     def run(self) -> None:
         try:
-            self.ok.emit(self.client.chat(self.prompt, self.context))
+            self.ok.emit(self.client.chat(self.prompt, self.context, self.history))
         except LocalAIError as exc:
             self.fail.emit(str(exc))
         except Exception as exc:
@@ -110,6 +111,7 @@ class MainWindow(QMainWindow):
         self.settings = Settings.load()
         self.policy = PermissionManager(self.settings.permissions)
         self.worker: Worker | None = None
+        self.chat_history: list[dict[str, str]] = []
         self._allow_exit = False
 
         self.setWindowTitle("DESKTOP AI")
@@ -655,11 +657,20 @@ class MainWindow(QMainWindow):
             OllamaClient(self.settings.ollama_url, self.settings.ollama_model),
             prompt,
             "\n".join(context_lines),
+            self.chat_history[-12:],
         )
-        self.worker.ok.connect(lambda answer: self.output.append(f"<b>Asistent:</b> {answer}"))
+        self.worker.ok.connect(lambda answer: self.handle_ai_answer(prompt, answer))
         self.worker.fail.connect(self.chat_error)
         self.worker.finished.connect(lambda: self.send_btn.setEnabled(True))
         self.worker.start()
+
+    def handle_ai_answer(self, prompt: str, answer: str) -> None:
+        self.chat_history.extend((
+            {"role": "user", "content": prompt},
+            {"role": "assistant", "content": answer},
+        ))
+        self.chat_history = self.chat_history[-12:]
+        self.output.append(f"<b>Asistent:</b> {answer}")
 
     def chat_error(self, error: str) -> None:
         LOG.warning("Ollama request failed: %s", error)
