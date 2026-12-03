@@ -1,134 +1,481 @@
 from __future__ import annotations
+
 import logging
-from PySide6.QtCore import QThread, Signal, QTimer, Qt
-from PySide6.QtWidgets import (QMainWindow,QWidget,QHBoxLayout,QVBoxLayout,QFrame,QLabel,
-    QListWidget,QStackedWidget,QComboBox,QLineEdit,QTextEdit,QPushButton,QMessageBox,
-    QProgressBar)
-from desktop_ai.core import Settings, PermissionManager
-from desktop_ai.ai import OllamaClient, LocalAIError
+
+from PySide6.QtCore import QThread, QTimer, Qt, Signal
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QMainWindow,
+    QMenu,
+    QMessageBox,
+    QProgressBar,
+    QPushButton,
+    QStackedWidget,
+    QStyle,
+    QSystemTrayIcon,
+    QTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
+
+from desktop_ai.ai import LocalAIError, OllamaClient
+from desktop_ai.core import PermissionManager, Settings
+from desktop_ai.pet import PET_ART, PetOverlay
 from desktop_ai.system import snapshot
 
-LOG=logging.getLogger(__name__)
-PETS={"meerkat":"🦦 Surikata","monkey":"🐒 Opice","cat":"🐈 Kočka",
-      "dog":"🐕 Pes","fox":"🦊 Liška","penguin":"🐧 Tučňák"}
-PERMS={"launch_apps":"Spouštění aplikací","read_user_files":"Čtení osobních souborů",
-"organize_desktop":"Organizace plochy","delete_files":"Mazání souborů",
-"install_software":"Instalace programů","change_system_settings":"Změny systémového nastavení"}
-STYLE="""QWidget{background:#101827;color:#e5e7eb;font-family:Segoe UI;font-size:10pt}
-QFrame#panel{background:#192438;border:1px solid #2d3b52;border-radius:13px}
-QPushButton{background:#2b3d58;border:0;border-radius:8px;padding:9px}
-QPushButton:hover{background:#3a5275}
-QLineEdit,QTextEdit,QComboBox{background:#0d1522;border:1px solid #35445c;border-radius:8px;padding:8px}
-QListWidget{background:transparent;border:0}
-QListWidget::item{padding:12px;border-radius:7px}
-QListWidget::item:selected{background:#344968}
-QProgressBar{background:#0d1522;border:0;border-radius:5px;height:10px;text-align:center}
-QProgressBar::chunk{background:#38bdf8;border-radius:5px}"""
+LOG = logging.getLogger(__name__)
+
+PETS = {
+    "meerkat": "Surikata",
+    "monkey": "Opice",
+    "cat": "Kočka",
+    "dog": "Pes",
+    "fox": "Liška",
+    "penguin": "Tučňák",
+}
+PERMS = {
+    "launch_apps": "Spouštění aplikací",
+    "read_user_files": "Čtení osobních souborů",
+    "organize_desktop": "Organizace plochy",
+    "delete_files": "Mazání souborů",
+    "install_software": "Instalace programů",
+    "change_system_settings": "Změny systémového nastavení",
+}
+
+STYLE = """
+QWidget { background: #101827; color: #e5e7eb; font-family: Segoe UI; font-size: 10pt; }
+QFrame#panel { background: #192438; border: 1px solid #2d3b52; border-radius: 13px; }
+QPushButton { background: #2b3d58; border: 0; border-radius: 8px; padding: 9px 13px; }
+QPushButton:hover { background: #3a5275; }
+QPushButton:disabled { background: #263246; color: #8793a5; }
+QLineEdit, QTextEdit, QComboBox {
+    background: #0d1522; border: 1px solid #35445c; border-radius: 8px; padding: 8px;
+}
+QListWidget { background: transparent; border: 0; outline: 0; }
+QListWidget::item { padding: 12px; border-radius: 7px; }
+QListWidget::item:selected { background: #344968; }
+QProgressBar { background: #0d1522; border: 0; border-radius: 5px; height: 10px; }
+QProgressBar::chunk { background: #38bdf8; border-radius: 5px; }
+QCheckBox { spacing: 8px; padding: 7px; }
+"""
 
 class Worker(QThread):
-    ok=Signal(str); fail=Signal(str)
-    def __init__(self, client, prompt): super().__init__(); self.client=client; self.prompt=prompt
-    def run(self):
-        try: self.ok.emit(self.client.chat(self.prompt))
-        except LocalAIError as exc: self.fail.emit(str(exc))
-        except Exception as exc: self.fail.emit(f"Neočekávaná chyba: {exc}")
+    ok = Signal(str)
+    fail = Signal(str)
+
+    def __init__(self, client: OllamaClient, prompt: str):
+        super().__init__()
+        self.client = client
+        self.prompt = prompt
+
+    def run(self) -> None:
+        try:
+            self.ok.emit(self.client.chat(self.prompt))
+        except LocalAIError as exc:
+            self.fail.emit(str(exc))
+        except Exception as exc:
+            self.fail.emit(f"Neočekávaná chyba: {exc}")
+
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.settings=Settings.load()
-        self.policy=PermissionManager(self.settings.permissions)
-        self.worker=None
-        self.setWindowTitle("DESKTOP AI"); self.resize(1100,720); self.setMinimumSize(880,580)
-        self.setStyleSheet(STYLE); self.build()
+        self.settings = Settings.load()
+        self.policy = PermissionManager(self.settings.permissions)
+        self.worker: Worker | None = None
+        self._allow_exit = False
+
+        self.setWindowTitle("DESKTOP AI")
+        self.resize(1120, 740)
+        self.setMinimumSize(900, 600)
+        self.setStyleSheet(STYLE)
+        self.build()
+
+        self.pet_overlay = PetOverlay()
+        self.pet_overlay.set_pet(self.settings.pet)
+        self.pet_overlay.open_requested.connect(self.show_main)
+        self.pet_overlay.hide_requested.connect(lambda: self.set_pet_visible(False))
+        self.pet_overlay.quit_requested.connect(self.request_exit)
+        if self.settings.pet_visible:
+            self.pet_overlay.move_to_default_position()
+            self.pet_overlay.show()
+
+        self.setup_tray()
         self.refresh()
-        self.timer=QTimer(self); self.timer.timeout.connect(self.refresh); self.timer.start(6000)
-    def panel(self):
-        f=QFrame(); f.setObjectName("panel"); return f
-    def build(self):
-        root=QWidget(); outer=QHBoxLayout(root); outer.setContentsMargins(16,16,16,16)
-        side=self.panel(); side.setFixedWidth(205); sv=QVBoxLayout(side)
-        logo=QLabel("DESKTOP AI"); logo.setStyleSheet("font-size:20pt;font-weight:700")
-        sv.addWidget(logo); sv.addWidget(QLabel("Lokální AI asistent"))
-        self.nav=QListWidget(); self.nav.addItems(["Domů","AI asistent","Můj počítač","Oprávnění","Nastavení"]); sv.addWidget(self.nav,1)
-        self.pages=QStackedWidget()
-        for page in (self.home(),self.chat_page(),self.pc_page(),self.perm_page(),self.settings_page()):
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.refresh)
+        self.timer.start(6000)
+
+    def panel(self) -> QFrame:
+        frame = QFrame()
+        frame.setObjectName("panel")
+        return frame
+
+    def build(self) -> None:
+        root = QWidget()
+        outer = QHBoxLayout(root)
+        outer.setContentsMargins(18, 18, 18, 18)
+        outer.setSpacing(16)
+
+        side = self.panel()
+        side.setFixedWidth(220)
+        side_layout = QVBoxLayout(side)
+        logo = QLabel("DESKTOP AI")
+        logo.setStyleSheet("font-size: 21pt; font-weight: 800; letter-spacing: 1px;")
+        side_layout.addWidget(logo)
+        side_layout.addWidget(QLabel("Tvůj lokální desktopový parťák"))
+
+        self.nav = QListWidget()
+        self.nav.addItems(["Domů", "AI asistent", "Můj počítač", "Oprávnění", "Nastavení"])
+        side_layout.addWidget(self.nav, 1)
+
+        footer = QLabel("BĚŽÍ NA TOMTO POČÍTAČI")
+        footer.setStyleSheet("color: #7dd3fc; font-size: 8pt; font-weight: 700;")
+        side_layout.addWidget(footer)
+
+        self.pages = QStackedWidget()
+        for page in (
+            self.home(),
+            self.chat_page(),
+            self.pc_page(),
+            self.perm_page(),
+            self.settings_page(),
+        ):
             self.pages.addWidget(page)
-        self.nav.currentRowChanged.connect(self.pages.setCurrentIndex); self.nav.setCurrentRow(0)
-        outer.addWidget(side); outer.addWidget(self.pages,1); self.setCentralWidget(root)
-    def home(self):
-        p=QWidget(); v=QVBoxLayout(p); card=self.panel(); c=QVBoxLayout(card)
-        title=QLabel("Vítej ve svém osobním desktopovém asistentovi"); c.addWidget(title)
-        self.pet=QLabel("🦦"); self.pet.setAlignment(Qt.AlignmentFlag.AlignCenter); self.pet.setStyleSheet("font-size:68pt"); c.addWidget(self.pet)
-        self.pet_pick=QComboBox()
-        for key,label in PETS.items(): self.pet_pick.addItem(label,key)
-        self.pet_pick.setCurrentIndex(max(0,self.pet_pick.findData(self.settings.pet)))
-        self.pet_pick.currentIndexChanged.connect(self.save_pet); c.addWidget(self.pet_pick)
-        v.addWidget(card)
-        info=QLabel("Jednoduché ovládání. Lokální AI. Oprávnění pod tvou kontrolou.")
-        info.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(info); v.addStretch()
-        return p
-    def chat_page(self):
-        p=QWidget(); v=QVBoxLayout(p); v.addWidget(QLabel("Lokální AI asistent"))
-        self.output=QTextEdit(); self.output.setReadOnly(True); self.output.setPlaceholderText("Konverzace s lokálním modelem Ollama."); v.addWidget(self.output,1)
-        row=QHBoxLayout(); self.prompt=QLineEdit(); self.prompt.setPlaceholderText("Napiš zprávu…"); self.prompt.returnPressed.connect(self.send)
-        self.send_btn=QPushButton("Odeslat"); self.send_btn.clicked.connect(self.send); row.addWidget(self.prompt,1); row.addWidget(self.send_btn); v.addLayout(row)
-        note=QLabel("Tato první verze pouze odpovídá. AI zatím nemůže spouštět příkazy ani měnit Windows.")
-        note.setStyleSheet("color:#9ca3af"); v.addWidget(note); return p
-    def pc_page(self):
-        p=QWidget(); v=QVBoxLayout(p); v.addWidget(QLabel("Přehled počítače")); self.metrics={}
-        for key,name in [("cpu","Procesor"),("ram","Operační paměť"),("disk","Disk C:")]:
-            f=self.panel(); box=QVBoxLayout(f); box.addWidget(QLabel(name))
-            label=QLabel("Načítání…"); bar=QProgressBar(); bar.setRange(0,100)
-            box.addWidget(label); box.addWidget(bar); v.addWidget(f); self.metrics[key]=(label,bar)
-        v.addStretch(); return p
-    def perm_page(self):
-        p=QWidget(); v=QVBoxLayout(p); v.addWidget(QLabel("Oprávnění AI"))
-        desc=QLabel("Nastav, co bude smět budoucí AI provádět. Neznámé schopnosti jsou vždy zakázané.")
-        desc.setWordWrap(True); v.addWidget(desc); self.perm_boxes={}
-        for key,name in PERMS.items():
-            f=self.panel(); row=QHBoxLayout(f); row.addWidget(QLabel(name),1)
-            combo=QComboBox()
-            for label,value in [("Automaticky","auto"),("Vždy se zeptat","ask"),("Zakázat","off")]: combo.addItem(label,value)
+        self.nav.currentRowChanged.connect(self.pages.setCurrentIndex)
+        self.nav.setCurrentRow(0)
+
+        outer.addWidget(side)
+        outer.addWidget(self.pages, 1)
+        self.setCentralWidget(root)
+
+    def home(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setSpacing(16)
+
+        heading = QLabel("Vítej v DESKTOP AI")
+        heading.setStyleSheet("font-size: 23pt; font-weight: 750;")
+        subtitle = QLabel(
+            "Osobní asistent, který zůstává na ploše a pracuje pod tvou kontrolou."
+        )
+        subtitle.setStyleSheet("color: #9ca3af;")
+        layout.addWidget(heading)
+        layout.addWidget(subtitle)
+
+        card = self.panel()
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(24, 22, 24, 22)
+        card_layout.setSpacing(12)
+
+        self.pet = QLabel(PET_ART.get(self.settings.pet, "🦦"))
+        self.pet.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.pet.setStyleSheet("font-size: 76pt; background: transparent;")
+        card_layout.addWidget(self.pet)
+
+        self.pet_pick = QComboBox()
+        for key, label in PETS.items():
+            self.pet_pick.addItem(f"{PET_ART[key]}  {label}", key)
+        self.pet_pick.setCurrentIndex(max(0, self.pet_pick.findData(self.settings.pet)))
+        self.pet_pick.currentIndexChanged.connect(self.save_pet)
+        card_layout.addWidget(self.pet_pick)
+
+        self.pet_status = QLabel("Mazlíček je zobrazený na ploše.")
+        self.pet_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.pet_status.setStyleSheet("color: #7dd3fc;")
+        card_layout.addWidget(self.pet_status)
+        layout.addWidget(card)
+
+        info = QHBoxLayout()
+        for title, detail in (
+            ("LOKÁLNÍ AI", "Ollama bez cloud API"),
+            ("NA POZADÍ", "Běží i po zavření okna"),
+            ("TVÁ KONTROLA", "Oprávnění a potvrzení"),
+        ):
+            tile = self.panel()
+            tile_layout = QVBoxLayout(tile)
+            label = QLabel(title)
+            label.setStyleSheet("color: #7dd3fc; font-size: 8pt; font-weight: 700;")
+            tile_layout.addWidget(label)
+            tile_layout.addWidget(QLabel(detail))
+            info.addWidget(tile)
+        layout.addLayout(info)
+        layout.addStretch()
+        return page
+
+    def chat_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        title = QLabel("AI asistent")
+        title.setStyleSheet("font-size: 22pt; font-weight: 750;")
+        layout.addWidget(title)
+
+        self.output = QTextEdit()
+        self.output.setReadOnly(True)
+        self.output.setPlaceholderText("Zde se zobrazí konverzace s lokálním modelem Ollama.")
+        layout.addWidget(self.output, 1)
+
+        row = QHBoxLayout()
+        self.prompt = QLineEdit()
+        self.prompt.setPlaceholderText("Napiš zprávu lokálnímu AI modelu…")
+        self.prompt.returnPressed.connect(self.send)
+        self.send_btn = QPushButton("Odeslat")
+        self.send_btn.clicked.connect(self.send)
+        row.addWidget(self.prompt, 1)
+        row.addWidget(self.send_btn)
+        layout.addLayout(row)
+
+        note = QLabel(
+            "Zatím jde o chat. AI zatím nespouští příkazy ani sama nemění nastavení Windows."
+        )
+        note.setWordWrap(True)
+        note.setStyleSheet("color: #9ca3af;")
+        layout.addWidget(note)
+        return page
+
+    def pc_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        title = QLabel("Stav počítače")
+        title.setStyleSheet("font-size: 22pt; font-weight: 750;")
+        layout.addWidget(title)
+        self.metrics = {}
+
+        for key, name in (
+            ("cpu", "Procesor"),
+            ("ram", "Operační paměť"),
+            ("disk", "Disk C:"),
+        ):
+            frame = self.panel()
+            box = QVBoxLayout(frame)
+            box.addWidget(QLabel(name))
+            label = QLabel("Načítání…")
+            bar = QProgressBar()
+            bar.setRange(0, 100)
+            box.addWidget(label)
+            box.addWidget(bar)
+            layout.addWidget(frame)
+            self.metrics[key] = (label, bar)
+
+        layout.addStretch()
+        return page
+
+    def perm_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        title = QLabel("Oprávnění AI")
+        title.setStyleSheet("font-size: 22pt; font-weight: 750;")
+        layout.addWidget(title)
+        description = QLabel(
+            "Rozhoduješ, co bude AI smět dělat. Neznámé schopnosti jsou vždy zakázané."
+        )
+        description.setWordWrap(True)
+        layout.addWidget(description)
+        self.perm_boxes = {}
+
+        for key, name in PERMS.items():
+            frame = self.panel()
+            row = QHBoxLayout(frame)
+            row.addWidget(QLabel(name), 1)
+            combo = QComboBox()
+            for label, value in (
+                ("Automaticky", "auto"),
+                ("Vždy se zeptat", "ask"),
+                ("Zakázat", "off"),
+            ):
+                combo.addItem(label, value)
             combo.setCurrentIndex(combo.findData(self.settings.permissions[key]))
-            combo.currentIndexChanged.connect(self.save_permissions); row.addWidget(combo)
-            v.addWidget(f); self.perm_boxes[key]=combo
-        v.addStretch(); return p
-    def settings_page(self):
-        p=QWidget(); v=QVBoxLayout(p); v.addWidget(QLabel("Nastavení lokální AI"))
-        v.addWidget(QLabel("Lokální Ollama adresa")); self.url=QLineEdit(self.settings.ollama_url); v.addWidget(self.url)
-        v.addWidget(QLabel("Název staženého modelu")); self.model=QLineEdit(self.settings.ollama_model); v.addWidget(self.model)
-        btn=QPushButton("Uložit"); btn.clicked.connect(self.save_settings); v.addWidget(btn)
-        hint=QLabel("Nainstaluj Ollama a stáhni model. Například: ollama pull qwen2.5:3b")
-        hint.setWordWrap(True); v.addWidget(hint); v.addStretch(); return p
-    def save_pet(self):
-        self.settings.pet=self.pet_pick.currentData(); self.settings.save()
-    def save_permissions(self):
-        for key,combo in self.perm_boxes.items(): self.settings.permissions[key]=combo.currentData()
-        self.settings.save(); self.policy=PermissionManager(self.settings.permissions)
-    def save_settings(self):
-        self.settings.ollama_url=self.url.text().strip().rstrip("/")
-        self.settings.ollama_model=self.model.text().strip(); self.settings.save()
-        QMessageBox.information(self,"Uloženo","Nastavení bylo uloženo.")
-    def send(self):
-        prompt=self.prompt.text().strip()
-        if not prompt or (self.worker and self.worker.isRunning()): return
-        self.prompt.clear(); self.output.append(f"<b>Ty:</b> {prompt}"); self.send_btn.setEnabled(False)
-        self.worker=Worker(OllamaClient(self.settings.ollama_url,self.settings.ollama_model),prompt)
-        self.worker.ok.connect(lambda answer:self.output.append(f"<b>Asistent:</b> {answer}"))
+            combo.currentIndexChanged.connect(self.save_permissions)
+            row.addWidget(combo)
+            layout.addWidget(frame)
+            self.perm_boxes[key] = combo
+
+        layout.addStretch()
+        return page
+
+    def settings_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        title = QLabel("Nastavení")
+        title.setStyleSheet("font-size: 22pt; font-weight: 750;")
+        layout.addWidget(title)
+
+        layout.addWidget(QLabel("Lokální Ollama adresa"))
+        self.url = QLineEdit(self.settings.ollama_url)
+        layout.addWidget(self.url)
+        layout.addWidget(QLabel("Název staženého modelu"))
+        self.model = QLineEdit(self.settings.ollama_model)
+        layout.addWidget(self.model)
+
+        self.pet_visible_check = QCheckBox("Zobrazovat mazlíčka na ploše")
+        self.pet_visible_check.setChecked(self.settings.pet_visible)
+        self.pet_visible_check.toggled.connect(self.set_pet_visible)
+        layout.addWidget(self.pet_visible_check)
+
+        save = QPushButton("Uložit nastavení AI")
+        save.clicked.connect(self.save_settings)
+        layout.addWidget(save)
+
+        hint = QLabel(
+            "Pro chat nainstaluj Ollama a stáhni model, například qwen2.5:3b. "
+            "Zavření hlavního okna aplikaci pouze skryje do oznamovací oblasti."
+        )
+        hint.setWordWrap(True)
+        hint.setStyleSheet("color: #9ca3af;")
+        layout.addWidget(hint)
+        layout.addStretch()
+        return page
+
+    def setup_tray(self) -> None:
+        icon = QApplication.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
+        self.tray = QSystemTrayIcon(icon, self)
+        self.tray.setToolTip("DESKTOP AI – běží na pozadí")
+
+        menu = QMenu()
+        open_action = QAction("Otevřít DESKTOP AI", self)
+        open_action.triggered.connect(self.show_main)
+        menu.addAction(open_action)
+
+        self.tray_pet_action = QAction("Zobrazovat mazlíčka", self)
+        self.tray_pet_action.setCheckable(True)
+        self.tray_pet_action.setChecked(self.settings.pet_visible)
+        self.tray_pet_action.toggled.connect(self.set_pet_visible)
+        menu.addAction(self.tray_pet_action)
+
+        menu.addSeparator()
+        exit_action = QAction("Ukončit DESKTOP AI", self)
+        exit_action.triggered.connect(self.request_exit)
+        menu.addAction(exit_action)
+
+        self.tray.setContextMenu(menu)
+        self.tray.activated.connect(self.tray_activated)
+        self.tray.show()
+
+    def tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
+        if reason in (
+            QSystemTrayIcon.ActivationReason.Trigger,
+            QSystemTrayIcon.ActivationReason.DoubleClick,
+        ):
+            self.show_main()
+
+    def show_main(self) -> None:
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def set_pet_visible(self, visible: bool) -> None:
+        self.settings.pet_visible = visible
+        if visible:
+            self.pet_overlay.move_to_default_position()
+            self.pet_overlay.show()
+            self.pet_status.setText("Mazlíček je zobrazený na ploše.")
+        else:
+            self.pet_overlay.hide()
+            self.pet_status.setText("Mazlíček je momentálně skrytý.")
+        if hasattr(self, "tray_pet_action"):
+            self.tray_pet_action.blockSignals(True)
+            self.tray_pet_action.setChecked(visible)
+            self.tray_pet_action.blockSignals(False)
+        if hasattr(self, "pet_visible_check"):
+            self.pet_visible_check.blockSignals(True)
+            self.pet_visible_check.setChecked(visible)
+            self.pet_visible_check.blockSignals(False)
+        self.settings.save()
+
+    def save_pet(self) -> None:
+        key = self.pet_pick.currentData()
+        self.settings.pet = key
+        self.pet.setText(PET_ART.get(key, "🦦"))
+        self.pet_overlay.set_pet(key)
+        self.settings.save()
+
+    def save_permissions(self) -> None:
+        for key, combo in self.perm_boxes.items():
+            self.settings.permissions[key] = combo.currentData()
+        self.settings.save()
+        self.policy = PermissionManager(self.settings.permissions)
+
+    def save_settings(self) -> None:
+        self.settings.ollama_url = self.url.text().strip().rstrip("/")
+        self.settings.ollama_model = self.model.text().strip()
+        self.settings.save()
+        QMessageBox.information(self, "Uloženo", "Nastavení bylo uloženo.")
+
+    def send(self) -> None:
+        prompt = self.prompt.text().strip()
+        if not prompt or (self.worker and self.worker.isRunning()):
+            return
+        self.prompt.clear()
+        self.output.append(f"<b>Ty:</b> {prompt}")
+        self.send_btn.setEnabled(False)
+        self.worker = Worker(
+            OllamaClient(self.settings.ollama_url, self.settings.ollama_model),
+            prompt,
+        )
+        self.worker.ok.connect(lambda answer: self.output.append(f"<b>Asistent:</b> {answer}"))
         self.worker.fail.connect(self.chat_error)
-        self.worker.finished.connect(lambda:self.send_btn.setEnabled(True)); self.worker.start()
-    def chat_error(self,error):
-        LOG.warning("Ollama request failed: %s",error); self.output.append(f"<b>Chyba:</b> {error}")
-    def refresh(self):
+        self.worker.finished.connect(lambda: self.send_btn.setEnabled(True))
+        self.worker.start()
+
+    def chat_error(self, error: str) -> None:
+        LOG.warning("Ollama request failed: %s", error)
+        self.output.append(f"<b>Chyba:</b> {error}")
+
+    def refresh(self) -> None:
         try:
-            s=snapshot()
-            vals={"cpu":(s.cpu,f"Využití {s.cpu:.0f} %"),
-            "ram":(s.ram_percent,f"{s.ram_used:.1f} / {s.ram_total:.1f} GB ({s.ram_percent:.0f} %)"),
-            "disk":(100*(1-s.disk_free/max(s.disk_total,.01)),f"Volné {s.disk_free:.1f} / {s.disk_total:.1f} GB")}
-            for key,(pct,text) in vals.items():
-                label,bar=self.metrics[key]; label.setText(text); bar.setValue(max(0,min(100,round(pct))))
-        except Exception: logging.exception("System metrics unavailable")
-    def closeEvent(self,event):
-        if self.worker and self.worker.isRunning(): self.worker.wait(1500)
-        self.settings.save(); event.accept()
+            data = snapshot()
+            values = {
+                "cpu": (data.cpu, f"Využití {data.cpu:.0f} %"),
+                "ram": (
+                    data.ram_percent,
+                    f"{data.ram_used:.1f} / {data.ram_total:.1f} GB ({data.ram_percent:.0f} %)",
+                ),
+                "disk": (
+                    100 * (1 - data.disk_free / max(data.disk_total, 0.01)),
+                    f"Volné {data.disk_free:.1f} / {data.disk_total:.1f} GB",
+                ),
+            }
+            for key, (percent, value) in values.items():
+                label, bar = self.metrics[key]
+                label.setText(value)
+                bar.setValue(max(0, min(100, round(percent))))
+        except Exception:
+            LOG.exception("System metrics unavailable")
+
+    def request_exit(self) -> None:
+        if self.worker and self.worker.isRunning():
+            QMessageBox.information(
+                self,
+                "AI právě pracuje",
+                "Počkej, až se dokončí aktuální odpověď, a potom aplikaci ukonči.",
+            )
+            return
+        self._allow_exit = True
+        self.settings.save()
+        self.pet_overlay.close()
+        self.tray.hide()
+        self.close()
+        QApplication.quit()
+
+    def closeEvent(self, event) -> None:
+        self.settings.save()
+        if self._allow_exit:
+            event.accept()
+        else:
+            event.ignore()
+            self.hide()
+            if self.tray.isVisible():
+                self.tray.showMessage(
+                    "DESKTOP AI běží na pozadí",
+                    "Aplikaci znovu otevřeš kliknutím na ikonu v oznamovací oblasti.",
+                    QSystemTrayIcon.MessageIcon.Information,
+                    3500,
+                )
