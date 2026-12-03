@@ -3,9 +3,9 @@ from __future__ import annotations
 import ctypes
 import os
 import subprocess
+from ctypes import wintypes
 from dataclasses import dataclass
 from pathlib import Path
-from ctypes import wintypes
 
 
 @dataclass(frozen=True)
@@ -28,14 +28,14 @@ APP_REGISTRY = {
     ),
 }
 
-# Close only the named application's main windows. No arbitrary process names from the model.
+# Close only processes/windows belonging to explicitly supported applications.
+# Explorer is intentionally excluded because it also hosts the Windows shell.
 CLOSE_PROCESS_NAMES = {
     "calculator": ("CalculatorApp.exe", "Calculator.exe"),
     "task_manager": ("Taskmgr.exe",),
     "notepad": ("notepad.exe",),
-    "explorer": ("explorer.exe",),
     "fortnite": ("FortniteClient-Win64-Shipping.exe",),
-    "tlauncher": ("TLauncher.exe", "javaw.exe"),
+    "tlauncher": ("TLauncher.exe",),
 }
 
 ALIASES = {
@@ -65,8 +65,8 @@ def detect_app_action(message: str) -> AppAction | None:
                     return AppAction("tlauncher", "TLauncher", str(shortcut), "shortcut")
                 return AppAction("tlauncher", "TLauncher", "", "missing")
             if operation == "close":
-                return AppAction(key, APP_REGISTRY.get(key, AppAction(key, "TLauncher", "")).label,
-                                 "", "process", "close")
+                label = APP_REGISTRY.get(key, AppAction(key, "TLauncher", "")).label
+                return AppAction(key, label, "", "process", "close")
             return APP_REGISTRY.get(key)
     return None
 
@@ -104,7 +104,7 @@ def launch_app(action: AppAction) -> None:
 
 
 def close_app(action: AppAction) -> int:
-    """Ask Windows to close visible windows belonging to a fixed allowlisted app."""
+    """Ask Windows to close a visible allowlisted app window; never force-kill."""
     if os.name != "nt":
         raise OSError("Zavírání aplikací je podporováno pouze ve Windows.")
 
@@ -112,36 +112,66 @@ def close_app(action: AppAction) -> int:
     if not process_names:
         raise ValueError("Tato aplikace nemá povolenou akci zavření.")
 
+    import psutil
+
+    # Keep process identity so a UWP Calculator window can be matched to its
+    # ApplicationFrameHost top-level window rather than only its child process.
+    processes: dict[int, str] = {}
+    for process in psutil.process_iter(("pid", "name")):
+        try:
+            pid = process.info.get("pid")
+            name = process.info.get("name") or ""
+            if pid is not None and name:
+                processes[pid] = name.casefold()
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+
+    wanted = {name.casefold() for name in process_names}
+    target_pids = {pid for pid, name in processes.items() if name in wanted}
+    calculator_running = action.key == "calculator" and bool(target_pids)
+    if action.key == "calculator" and calculator_running:
+        target_pids.update(
+            pid for pid, name in processes.items()
+            if name == "applicationframehost.exe"
+        )
+
+    if not target_pids:
+        return 0
+
     user32 = ctypes.windll.user32
     enum_windows = user32.EnumWindows
-    enum_windows.argtypes = [ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM),
-                             wintypes.LPARAM]
+    callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    enum_windows.argtypes = [callback_type, wintypes.LPARAM]
     enum_windows.restype = wintypes.BOOL
     get_pid = user32.GetWindowThreadProcessId
     post_message = user32.PostMessageW
     is_visible = user32.IsWindowVisible
+    get_window_text = user32.GetWindowTextW
     WM_CLOSE = 0x0010
-    wanted = {name.casefold() for name in process_names}
     sent = 0
 
-    import psutil
-
-    pids = set()
-    for process in psutil.process_iter(("pid", "name")):
-        try:
-            if (process.info.get("name") or "").casefold() in wanted:
-                pids.add(process.info["pid"])
-        except (psutil.NoSuchProcess, psutil.AccessDenied):
-            continue
-
-    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    @callback_type
     def callback(hwnd, _):
         nonlocal sent
         if not is_visible(hwnd):
             return True
+
         pid = wintypes.DWORD()
         get_pid(hwnd, ctypes.byref(pid))
-        if pid.value in pids and post_message(hwnd, WM_CLOSE, 0, 0):
+        owner_pid = pid.value
+        owner_name = processes.get(owner_pid, "")
+
+        belongs_to_target = owner_pid in target_pids and owner_pid not in {
+            pid for pid, name in processes.items()
+            if name == "applicationframehost.exe"
+        }
+        if action.key == "calculator" and owner_name == "applicationframehost.exe":
+            title_buffer = ctypes.create_unicode_buffer(256)
+            get_window_text(hwnd, title_buffer, len(title_buffer))
+            title = title_buffer.value.strip().casefold()
+            belongs_to_target = calculator_running and title in {"calculator", "kalkulačka"}
+
+        if belongs_to_target and post_message(hwnd, WM_CLOSE, 0, 0):
             sent += 1
         return True
 
